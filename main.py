@@ -774,7 +774,7 @@ def eliminar_expediente():
 # ==========================================
 
 def cambiar_estado():
-    print("\n--- CAMBIAR ESTADO ---")
+    print("\n--- CAMBIAR ESTADO DEL EXPEDIENTE ---")
 
     codigo = solicitar_codigo()
     i = buscar_por_codigo(codigo)
@@ -785,31 +785,50 @@ def cambiar_estado():
 
     mostrar_expediente(i)
 
-    nuevo_estado = seleccionar_opcion(
-        "Estados disponibles:",
-        ESTADOS
-    )
+    estado_actual = expedientes[i]["estado"]
+    indice = ESTADOS.index(estado_actual)
 
-    if nuevo_estado == expedientes[i]["estado"]:
-        print("El expediente ya tiene ese estado.")
+    # Comprobar si el expediente ya llegó al último estado
+    if indice == len(ESTADOS) - 1:
+        print("El expediente ya se encuentra en estado Atendido.")
         return
 
+    # Determinar el siguiente estado
+    nuevo_estado = ESTADOS[indice + 1]
+
+    print(f"\nEstado actual: {estado_actual}")
+    print(f"Siguiente estado: {nuevo_estado}")
+
+    # Confirmar el cambio
+    confirmar = input(
+        "\n¿Desea confirmar el cambio de estado? (S/N): "
+    ).strip().upper()
+
+    if confirmar != "S":
+        print("Cambio de estado cancelado.")
+        return
+
+    # Guardar los valores anteriores por seguridad
     estado_anterior = expedientes[i]["estado"]
     fecha_anterior = expedientes[i]["fecha_actualizacion"]
 
+    # Aplicar el cambio
     expedientes[i]["estado"] = nuevo_estado
     expedientes[i]["fecha_actualizacion"] = (
         datetime.now().strftime("%Y-%m-%d")
     )
 
+    # Guardar los cambios
     if guardar_expedientes():
-        print("Estado actualizado correctamente.")
+        print("\nEstado actualizado correctamente.")
+        print(f"{estado_anterior} -> {nuevo_estado}")
         mostrar_expediente(i)
+
     else:
         expedientes[i]["estado"] = estado_anterior
         expedientes[i]["fecha_actualizacion"] = fecha_anterior
-        print("El cambio se revirtió porque falló el guardado.")
 
+        print("El cambio se revirtió porque falló el guardado.")
 
 # ==========================================
 # 15. CONSULTAR POR ESTADO
