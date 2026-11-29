@@ -22,12 +22,14 @@ Desarrollar una aplicación que permita organizar la información de los expedie
 - Generar reportes y estadísticas.
 - Ordenar los expedientes.
 - Guardar los registros localmente mediante archivos JSON.
+- Generar documentos PDF con la información y el historial de movimientos de los expedientes.
 
 ## Tecnologías utilizadas
 
 - Python
 - Archivos JSON
 - Git y GitHub para el control de versiones.
+- ReportLab para la generación de documentos PDF.
 
 ## Ejecución del programa
 

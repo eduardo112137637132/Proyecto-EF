@@ -19,3 +19,7 @@ expedientes.csv
 # Archivos de respaldo locales
 main_csv_respaldo.py
 main_json_recuperado.py
+# PDF generados por el sistema
+pdf_expedientes/
+# Configuración local de VS Code
+.vscode/

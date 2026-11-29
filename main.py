@@ -3,7 +3,19 @@ import json
 import os
 import re
 from datetime import datetime
-
+from xml.sax.saxutils import escape
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import cm
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle
+)
 # ==========================================
 # CONFIGURACIÓN
 # ==========================================
@@ -617,6 +629,240 @@ def consultar_historial():
 
     mostrar_historial_movimientos(expediente)
 # ==========================================
+# GENERAR PDF DE UN EXPEDIENTE
+# ==========================================
+
+def generar_pdf_expediente():
+    print("\n--- GENERAR PDF DE EXPEDIENTE ---")
+
+    if not expedientes:
+        print("No hay expedientes registrados.")
+        return
+
+    codigo = solicitar_codigo()
+    indice = buscar_por_codigo(codigo)
+
+    if indice is None:
+        print("No se encontró el expediente.")
+        return
+
+    expediente = expedientes[indice]
+
+    carpeta_pdf = "pdf_expedientes"
+
+    try:
+        os.makedirs(carpeta_pdf, exist_ok=True)
+
+        ruta_pdf = os.path.join(
+            carpeta_pdf,
+            f"{codigo}.pdf"
+        )
+
+        estilos = getSampleStyleSheet()
+
+        estilo_titulo = ParagraphStyle(
+            "TituloExpediente",
+            parent=estilos["Title"],
+            fontName="Helvetica-Bold",
+            fontSize=16,
+            textColor=colors.HexColor("#17365D"),
+            alignment=TA_CENTER,
+            spaceAfter=8
+        )
+
+        estilo_seccion = ParagraphStyle(
+            "SeccionExpediente",
+            parent=estilos["Heading2"],
+            fontSize=11,
+            textColor=colors.HexColor("#17365D"),
+            spaceBefore=12,
+            spaceAfter=6
+        )
+
+        estilo_celda = ParagraphStyle(
+            "CeldaExpediente",
+            parent=estilos["BodyText"],
+            fontName="Helvetica",
+            fontSize=8,
+            leading=11
+        )
+
+        estilo_encabezado = ParagraphStyle(
+            "EncabezadoExpediente",
+            parent=estilo_celda,
+            fontName="Helvetica-Bold",
+            textColor=colors.HexColor("#17365D")
+        )
+
+        estilo_pie = ParagraphStyle(
+            "PieExpediente",
+            parent=estilo_celda,
+            fontSize=8,
+            textColor=colors.grey,
+            alignment=TA_CENTER
+        )
+
+        def crear_parrafo(texto, estilo=estilo_celda):
+            texto = escape(str(texto))
+            texto = texto.replace("\n", "<br/>")
+            return Paragraph(texto, estilo)
+
+        contenido = []
+
+        # Título del documento
+        contenido.append(
+            Paragraph("MESA DE PARTES DIGITAL", estilo_titulo)
+        )
+
+        contenido.append(
+            Paragraph(
+                f"FICHA DEL EXPEDIENTE: {codigo}",
+                estilo_seccion
+            )
+        )
+
+        contenido.append(Spacer(1, 0.2 * cm))
+
+        # Datos generales del expediente
+        campos = [
+            ("Código", "codigo"),
+            ("Nombre completo", "nombre_completo"),
+            ("Tipo de identidad", "tipo_documento_identidad"),
+            ("Número de documento", "numero_documento"),
+            ("Documento presentado", "tipo_documento_presentado"),
+            ("Asunto", "asunto"),
+            ("Fecha de recepción", "fecha_recepcion"),
+            ("Cantidad de folios", "folios"),
+            ("Estado actual", "estado"),
+            ("Área responsable", "area_actual"),
+            ("Última actualización", "fecha_actualizacion")
+        ]
+
+        filas = [
+            [
+                crear_parrafo("Campo", estilo_encabezado),
+                crear_parrafo("Información", estilo_encabezado)
+            ]
+        ]
+
+        for etiqueta, clave in campos:
+            filas.append([
+                crear_parrafo(etiqueta, estilo_encabezado),
+                crear_parrafo(expediente.get(clave, "No especificado"))
+            ])
+
+        tabla_datos = Table(
+            filas,
+            colWidths=[4.2 * cm, 13 * cm],
+            repeatRows=1
+        )
+
+        tabla_datos.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0),
+             colors.HexColor("#D9EAF7")),
+            ("BACKGROUND", (0, 1), (0, -1),
+             colors.HexColor("#EEF2F6")),
+            ("GRID", (0, 0), (-1, -1), 0.5,
+             colors.HexColor("#B7C9D6")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5)
+        ]))
+
+        contenido.append(tabla_datos)
+
+        # Historial de movimientos
+        contenido.append(
+            Paragraph("HISTORIAL DE MOVIMIENTOS", estilo_seccion)
+        )
+
+        movimientos = obtener_movimientos(expediente)
+
+        if movimientos:
+            filas_historial = [[
+                crear_parrafo("Fecha y hora", estilo_encabezado),
+                crear_parrafo("Tipo", estilo_encabezado),
+                crear_parrafo("Movimiento", estilo_encabezado),
+                crear_parrafo("Comentario", estilo_encabezado)
+            ]]
+
+            for movimiento in movimientos:
+                filas_historial.append([
+                    crear_parrafo(movimiento["fecha_hora"]),
+                    crear_parrafo(movimiento["tipo"]),
+                    crear_parrafo(movimiento["detalle"]),
+                    crear_parrafo(movimiento["comentario"])
+                ])
+
+            tabla_historial = Table(
+                filas_historial,
+                colWidths=[
+                    3.2 * cm,
+                    3 * cm,
+                    4.5 * cm,
+                    7.1 * cm
+                ],
+                repeatRows=1
+            )
+
+            tabla_historial.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0),
+                 colors.HexColor("#D9EAF7")),
+                ("GRID", (0, 0), (-1, -1), 0.5,
+                 colors.HexColor("#B7C9D6")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+                 [colors.white, colors.HexColor("#F5F8FB")]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5)
+            ]))
+
+            contenido.append(tabla_historial)
+
+        else:
+            contenido.append(
+                crear_parrafo(
+                    "Este expediente todavía no tiene movimientos registrados."
+                )
+            )
+
+        # Fecha de generación
+        fecha_generacion = datetime.now().strftime(
+            "%d/%m/%Y %H:%M:%S"
+        )
+
+        contenido.append(Spacer(1, 0.5 * cm))
+        contenido.append(
+            Paragraph(
+                f"Documento generado el: {fecha_generacion}",
+                estilo_pie
+            )
+        )
+
+        # Crear documento PDF
+        documento = SimpleDocTemplate(
+            ruta_pdf,
+            pagesize=A4,
+            rightMargin=1.7 * cm,
+            leftMargin=1.7 * cm,
+            topMargin=1.5 * cm,
+            bottomMargin=1.5 * cm,
+            title=f"Expediente {codigo}",
+            author="Mesa de Partes Digital"
+        )
+
+        documento.build(contenido)
+
+        print("\nPDF generado correctamente.")
+        print(f"Ubicación: {ruta_pdf}")
+
+    except Exception as error:
+        print(f"Error al generar el PDF: {error}")
+# ==========================================
 # 7. REGISTRAR EXPEDIENTE
 # ==========================================
 
@@ -1077,7 +1323,8 @@ def mostrar_menu():
  9. Reporte y estadísticas
 10. Ordenar expedientes
 11. Consultar historial de movimientos
-12. Salir
+12. Generar PDF de expediente
+13. Salir
 =======================================================
 """)
 
@@ -1105,14 +1352,15 @@ def main():
         "8": consultar_por_estado,
         "9": mostrar_estadisticas,
        "10": mostrar_ordenados,
-       "11": consultar_historial
+       "11": consultar_historial,
+       "12": generar_pdf_expediente
     }
 
     while True:
         mostrar_menu()
         opcion = input("Selecciona una opción: ").strip()
 
-        if opcion == "12":
+        if opcion == "13":
             if guardar_expedientes():
                 print("Datos guardados correctamente.")
                 print("Sistema cerrado.")
