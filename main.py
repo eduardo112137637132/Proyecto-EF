@@ -16,7 +16,25 @@ ESTADOS = [
     "Registrado",
     "En revisión",
     "Derivado",
-    "Atendido"
+    "Atendido",
+    "Archivado"
+]
+
+TRANSICIONES_ESTADO = {
+    "Registrado": ["En revisión", "Derivado"],
+    "En revisión": ["Derivado", "Atendido"],
+    "Derivado": ["En revisión"],
+    "Atendido": ["Archivado"],
+    "Archivado": []
+}
+
+AREAS = [
+    "Mesa de Partes",
+    "Administración",
+    "Recursos Humanos",
+    "Asesoría Jurídica",
+    "Gerencia General",
+    "Desarrollo Económico"
 ]
 
 TIPOS_IDENTIDAD = [
@@ -199,7 +217,15 @@ def seleccionar_opcion(titulo, opciones):
 
         print("Opción inválida.")
 
+def solicitar_comentario(mensaje):
+    while True:
+        comentario = input(mensaje).strip()
 
+        if comentario:
+            return comentario
+
+        print("El comentario es obligatorio.")
+        
 def solicitar_identidad():
     tipo = seleccionar_opcion(
         "Tipo de documento de identidad:",
@@ -340,6 +366,15 @@ def cargar_expedientes():
                 fecha_actualizacion = str(
                     dato.get("fecha_actualizacion", fecha)
                 ).strip()
+                area_actual = str(
+                    dato.get("area_actual", "No especificada")
+                ).strip()
+                historial_estados = dato.get(
+                    "historial_estados", []
+                )
+                historial_derivaciones = dato.get(
+                    "historial_derivaciones", []
+                )
 
                 valido_nombre, _ = validar_nombre(nombre)
                 valido_asunto, _ = validar_asunto(asunto)
@@ -371,6 +406,8 @@ def cargar_expedientes():
                     or not valido_folios
                     or tipo_identidad not in TIPOS_IDENTIDAD
                     or tipo_presentado not in TIPOS_DOCUMENTO
+                    or not isinstance(historial_estados, list)
+                    or not isinstance(historial_derivaciones, list)
                 ):
                     rechazados += 1
                     continue
@@ -388,7 +425,10 @@ def cargar_expedientes():
                     "fecha_recepcion": fecha,
                     "folios": int(dato.get("folios", 1)),
                     "estado": estado,
-                    "fecha_actualizacion": fecha_actualizacion
+                    "fecha_actualizacion": fecha_actualizacion,
+                    "area_actual": area_actual,
+                    "historial_estados": historial_estados,
+                    "historial_derivaciones": historial_derivaciones
                 }
 
                 registros_validos.append(registro)
@@ -471,12 +511,111 @@ def mostrar_expediente(i):
     print(f"Folios                    : {expediente['folios']}")
     print(f"Estado                    : {expediente['estado']}")
     print(
+        f"Área responsable          : "
+        f"{expediente.get('area_actual', 'No especificada')}"
+    )
+    print(
         "Última actualización      : "
         f"{expediente['fecha_actualizacion']}"
     )
     print("=" * 55)
+    
+def obtener_movimientos(expediente):
 
+    movimientos = []
 
+    derivaciones_pendientes = list(
+        expediente.get("historial_derivaciones", [])
+    )
+
+    for movimiento in expediente.get("historial_estados", []):
+
+        detalle = (
+            f"{movimiento['estado_anterior']} -> "
+            f"{movimiento['estado_nuevo']}"
+        )
+
+        if movimiento["estado_nuevo"] == "Derivado":
+
+            indice = next(
+                (
+                    i for i, d in enumerate(derivaciones_pendientes)
+                    if d["fecha_hora"] == movimiento["fecha_hora"]
+                ),
+                None
+            )
+
+            if indice is not None:
+
+                derivacion = derivaciones_pendientes.pop(indice)
+
+                detalle += (
+                    f" | {derivacion['area_origen']}"
+                    f" -> {derivacion['area_destino']}"
+                )
+
+        movimientos.append({
+            "fecha_hora": movimiento["fecha_hora"],
+            "tipo": "CAMBIO DE ESTADO",
+            "detalle": detalle,
+            "comentario": movimiento["comentario"]
+        })
+
+    for movimiento in derivaciones_pendientes:
+
+        movimientos.append({
+            "fecha_hora": movimiento["fecha_hora"],
+            "tipo": "DERIVACIÓN",
+            "detalle": (
+                f"{movimiento['area_origen']} -> "
+                f"{movimiento['area_destino']}"
+            ),
+            "comentario": movimiento["comentario"]
+        })
+
+    return sorted(
+        movimientos,
+        key=lambda item: item["fecha_hora"]
+    )
+    
+def mostrar_historial_movimientos(expediente):
+
+    movimientos = obtener_movimientos(expediente)
+
+    print("\n--- HISTORIAL DE MOVIMIENTOS ---")
+
+    if not movimientos:
+        print("Este expediente todavía no tiene movimientos.")
+        return
+
+    for numero, movimiento in enumerate(movimientos, start=1):
+
+        print(f"\nMovimiento {numero}")
+        print(f"Tipo: {movimiento['tipo']}")
+        print(f"Fecha: {movimiento['fecha_hora']}")
+        print(f"Detalle: {movimiento['detalle']}")
+        print(f"Comentario: {movimiento['comentario']}")
+
+        print("-" * 45)
+        
+def consultar_historial():
+
+    print("\n--- CONSULTAR HISTORIAL ---")
+
+    codigo = solicitar_codigo()
+    i = buscar_por_codigo(codigo)
+
+    if i is None:
+        print("No se encontró el expediente.")
+        return
+
+    expediente = expedientes[i]
+
+    print(f"\nExpediente: {expediente['codigo']}")
+    print(f"Asunto: {expediente['asunto']}")
+    print(f"Estado actual: {expediente['estado']}")
+
+    mostrar_historial_movimientos(expediente)
 # ==========================================
 # 7. REGISTRAR EXPEDIENTE
 # ==========================================
@@ -512,7 +651,10 @@ def registrar_expediente():
         "fecha_recepcion": fecha,
         "folios": cantidad_folios,
         "estado": "Registrado",
-        "fecha_actualizacion": fecha
+        "fecha_actualizacion": fecha,
+        "area_actual": "Mesa de Partes",
+        "historial_estados": [],
+        "historial_derivaciones": []
     }
 
     expedientes.append(nuevo)
@@ -736,41 +878,11 @@ def actualizar_expediente():
         print("Los cambios se revirtieron porque falló el guardado.")
 
 
-# ==========================================
-# 13. ELIMINAR EXPEDIENTE
-# ==========================================
 
-def eliminar_expediente():
-    print("\n--- ELIMINAR EXPEDIENTE ---")
-
-    codigo = solicitar_codigo()
-    i = buscar_por_codigo(codigo)
-
-    if i is None:
-        print("No se encontró el expediente.")
-        return
-
-    mostrar_expediente(i)
-
-    confirmar = input(
-        "¿Confirma la eliminación? (S/N): "
-    ).strip().upper()
-
-    if confirmar != "S":
-        print("Eliminación cancelada.")
-        return
-
-    eliminado = expedientes.pop(i)
-
-    if guardar_expedientes():
-        print("Expediente eliminado correctamente.")
-    else:
-        expedientes.insert(i, eliminado)
-        print("La eliminación se revirtió porque falló el guardado.")
 
 
 # ==========================================
-# 14. CAMBIAR ESTADO
+# 13. CAMBIAR ESTADO
 # ==========================================
 
 def cambiar_estado():
@@ -783,55 +895,103 @@ def cambiar_estado():
         print("No se encontró el expediente.")
         return
 
+    expediente = expedientes[i]
     mostrar_expediente(i)
 
-    estado_actual = expedientes[i]["estado"]
-    indice = ESTADOS.index(estado_actual)
+    estado_actual = expediente["estado"]
 
-    # Comprobar si el expediente ya llegó al último estado
-    if indice == len(ESTADOS) - 1:
-        print("El expediente ya se encuentra en estado Atendido.")
+    estados_disponibles = TRANSICIONES_ESTADO.get(
+        estado_actual, []
+    )
+
+    if not estados_disponibles:
+        print("El expediente ya no admite más cambios.")
         return
 
-    # Determinar el siguiente estado
-    nuevo_estado = ESTADOS[indice + 1]
-
     print(f"\nEstado actual: {estado_actual}")
-    print(f"Siguiente estado: {nuevo_estado}")
 
-    # Confirmar el cambio
+    nuevo_estado = seleccionar_opcion(
+        "Selecciona el nuevo estado:",
+        estados_disponibles
+    )
+
+    area_destino = None
+    area_origen = expediente.get(
+        "area_actual", "No especificada"
+    )
+
+    if nuevo_estado == "Derivado":
+
+        destinos = [
+            area for area in AREAS
+            if area != area_origen
+        ]
+
+        area_destino = seleccionar_opcion(
+            "Selecciona el área responsable:",
+            destinos
+        )
+
+    comentario = solicitar_comentario(
+        "Comentario sobre el cambio de estado: "
+    )
+
     confirmar = input(
-        "\n¿Desea confirmar el cambio de estado? (S/N): "
+        "\n¿Desea confirmar el cambio? (S/N): "
     ).strip().upper()
 
     if confirmar != "S":
         print("Cambio de estado cancelado.")
         return
 
-    # Guardar los valores anteriores por seguridad
-    estado_anterior = expedientes[i]["estado"]
-    fecha_anterior = expedientes[i]["fecha_actualizacion"]
+    original = expediente.copy()
+    nuevo = expediente.copy()
 
-    # Aplicar el cambio
-    expedientes[i]["estado"] = nuevo_estado
-    expedientes[i]["fecha_actualizacion"] = (
-        datetime.now().strftime("%Y-%m-%d")
+    nuevo["historial_estados"] = list(
+        expediente.get("historial_estados", [])
     )
 
-    # Guardar los cambios
+    nuevo["historial_derivaciones"] = list(
+        expediente.get("historial_derivaciones", [])
+    )
+
+    fecha_hora = datetime.now().strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+
+    nuevo["estado"] = nuevo_estado
+    nuevo["fecha_actualizacion"] = fecha_hora[:10]
+
+    nuevo["historial_estados"].append({
+        "estado_anterior": estado_actual,
+        "estado_nuevo": nuevo_estado,
+        "fecha_hora": fecha_hora,
+        "comentario": comentario
+    })
+
+    if nuevo_estado == "Derivado":
+
+        nuevo["historial_derivaciones"].append({
+            "area_origen": area_origen,
+            "area_destino": area_destino,
+            "fecha_hora": fecha_hora,
+            "comentario": comentario
+        })
+
+        nuevo["area_actual"] = area_destino
+
+    expedientes[i] = nuevo
+
     if guardar_expedientes():
         print("\nEstado actualizado correctamente.")
-        print(f"{estado_anterior} -> {nuevo_estado}")
         mostrar_expediente(i)
 
     else:
-        expedientes[i]["estado"] = estado_anterior
-        expedientes[i]["fecha_actualizacion"] = fecha_anterior
-
+        expedientes[i] = original
         print("El cambio se revirtió porque falló el guardado.")
 
 # ==========================================
-# 15. CONSULTAR POR ESTADO
+# 14. CONSULTAR POR ESTADO
 # ==========================================
 
 def consultar_por_estado():
@@ -853,7 +1013,7 @@ def consultar_por_estado():
 
 
 # ==========================================
-# 16. ESTADÍSTICAS
+# 15. ESTADÍSTICAS
 # ==========================================
 
 def mostrar_estadisticas():
@@ -898,7 +1058,7 @@ def mostrar_estadisticas():
 
 
 # ==========================================
-# 17. MENÚ PRINCIPAL
+# 16. MENÚ PRINCIPAL
 # ==========================================
 
 def mostrar_menu():
@@ -912,18 +1072,18 @@ def mostrar_menu():
  4. Buscar por nombre
  5. Mostrar todos los expedientes
  6. Actualizar expediente
- 7. Eliminar expediente
- 8. Cambiar estado
- 9. Consultar por estado
-10. Reporte y estadísticas
-11. Ordenar expedientes
+ 7. Cambiar estado
+ 8. Consultar por estado
+ 9. Reporte y estadísticas
+10. Ordenar expedientes
+11. Consultar historial de movimientos
 12. Salir
 =======================================================
 """)
 
 
 # ==========================================
-# 18. PROGRAMA PRINCIPAL
+# 17. PROGRAMA PRINCIPAL
 # ==========================================
 
 def main():
@@ -941,11 +1101,11 @@ def main():
         "4": buscar_por_nombre,
         "5": mostrar_todos,
         "6": actualizar_expediente,
-        "7": eliminar_expediente,
-        "8": cambiar_estado,
-        "9": consultar_por_estado,
-        "10": mostrar_estadisticas,
-        "11": mostrar_ordenados
+        "7": cambiar_estado,
+        "8": consultar_por_estado,
+        "9": mostrar_estadisticas,
+       "10": mostrar_ordenados,
+       "11": consultar_historial
     }
 
     while True:

@@ -1,8 +1,21 @@
+# Archivos temporales de Python
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
+# Entornos virtuales
+venv/
+.venv/
+
+# Archivos de datos de los expedientes
 expedientes.json
-expedientes.csv
-expedientes.csv.tmp
 ultimo_codigo.txt
+expedientes.csv
+
+# Archivos temporales
+*.tmp
+
+# Archivos de respaldo locales
 main_csv_respaldo.py
 main_json_recuperado.py

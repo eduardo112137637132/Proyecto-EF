@@ -11,9 +11,16 @@ Desarrollar una aplicación que permita organizar la información de los expedie
 ## Funcionalidades
 
 - Registrar nuevos expedientes.
-- Buscar expedientes por sus datos, incluido el número de documento.
+- Buscar expedientes por código, número de documento y nombre.
 - Consultar la información registrada.
-- Actualizar la información y el estado de los expedientes.
+- Actualizar la información de los expedientes.
+- Gestionar los estados de los expedientes mediante transiciones permitidas.
+- Derivar expedientes entre las diferentes áreas responsables.
+- Registrar comentarios en los cambios de estado y las derivaciones.
+- Consultar el historial de estados y derivaciones de cada expediente.
+- Consultar expedientes según su estado.
+- Generar reportes y estadísticas.
+- Ordenar los expedientes.
 - Guardar los registros localmente mediante archivos JSON.
 
 ## Tecnologías utilizadas
