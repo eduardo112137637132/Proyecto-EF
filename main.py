@@ -632,6 +632,7 @@ def consultar_historial():
 # GENERAR PDF DE UN EXPEDIENTE
 # ==========================================
 
+
 def generar_pdf_expediente():
     print("\n--- GENERAR PDF DE EXPEDIENTE ---")
 
@@ -653,197 +654,467 @@ def generar_pdf_expediente():
     try:
         os.makedirs(carpeta_pdf, exist_ok=True)
 
-        ruta_pdf = os.path.join(
-            carpeta_pdf,
-            f"{codigo}.pdf"
-        )
+        ruta_pdf = os.path.join(carpeta_pdf, f"{codigo}.pdf")
 
         estilos = getSampleStyleSheet()
 
-        estilo_titulo = ParagraphStyle(
-            "TituloExpediente",
-            parent=estilos["Title"],
+        azul = colors.HexColor("#17365D")
+        azul_claro = colors.HexColor("#B9CDE0")
+        fondo_azul = colors.HexColor("#EEF4FA")
+        gris = colors.HexColor("#555555")
+        linea = colors.HexColor("#AEBBC8")
+
+        # ENCABEZADO INSTITUCIONAL
+
+        estilo_marca = ParagraphStyle(
+            "Marca",
+            parent=estilos["Normal"],
             fontName="Helvetica-Bold",
-            fontSize=16,
-            textColor=colors.HexColor("#17365D"),
-            alignment=TA_CENTER,
-            spaceAfter=8
+            fontSize=13,
+            leading=15,
+            textColor=azul
         )
 
-        estilo_seccion = ParagraphStyle(
-            "SeccionExpediente",
-            parent=estilos["Heading2"],
-            fontSize=11,
-            textColor=colors.HexColor("#17365D"),
-            spaceBefore=12,
-            spaceAfter=6
+        estilo_submarca = ParagraphStyle(
+            "Submarca",
+            parent=estilos["Normal"],
+            fontName="Helvetica",
+            fontSize=7,
+            leading=9,
+            textColor=gris
         )
 
-        estilo_celda = ParagraphStyle(
-            "CeldaExpediente",
-            parent=estilos["BodyText"],
+        estilo_meta = ParagraphStyle(
+            "Meta",
+            parent=estilos["Normal"],
             fontName="Helvetica",
             fontSize=8,
             leading=11
         )
 
-        estilo_encabezado = ParagraphStyle(
-            "EncabezadoExpediente",
-            parent=estilo_celda,
+        estilo_titulo = ParagraphStyle(
+            "Titulo",
+            parent=estilos["Title"],
             fontName="Helvetica-Bold",
-            textColor=colors.HexColor("#17365D")
+            fontSize=14,
+            leading=17,
+            textColor=colors.black,
+            alignment=TA_CENTER,
+            spaceBefore=7,
+            spaceAfter=9
+        )
+
+        # ENCABEZADOS DE LAS COLUMNAS
+
+        estilo_encabezado = ParagraphStyle(
+            "EncabezadoColumna",
+            parent=estilos["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=9,
+            leading=11,
+            textColor=azul
+        )
+
+        # SUBTITULOS
+
+        estilo_seccion = ParagraphStyle(
+           "Seccion",
+           parent=estilos["Normal"],
+           fontName="Helvetica-Bold",
+           fontSize=9,
+           leading=13,
+           textColor=azul,
+           spaceBefore=8,
+           spaceAfter=5
+        )
+
+        # INFORMACION
+
+        estilo_campo = ParagraphStyle(
+            "Campo",
+            parent=estilos["Normal"],
+            fontName="Helvetica",
+            fontSize=9.2,
+            leading=14,
+            spaceAfter=7
+        )
+
+        estilo_fecha = ParagraphStyle(
+            "FechaMovimiento",
+            parent=estilos["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=8.2,
+            leading=11,
+            spaceAfter=2
+        )
+
+        estilo_seguimiento = ParagraphStyle(
+            "Seguimiento",
+            parent=estilos["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=9,
+            leading=12,
+            textColor=azul,
+            spaceAfter=2
+        )
+
+        estilo_celda = ParagraphStyle(
+            "Celda",
+            parent=estilos["Normal"],
+            fontName="Helvetica",
+            fontSize=7.8,
+            leading=10.5,
+            spaceAfter=2
         )
 
         estilo_pie = ParagraphStyle(
-            "PieExpediente",
-            parent=estilo_celda,
-            fontSize=8,
-            textColor=colors.grey,
+            "Pie",
+            parent=estilos["Normal"],
+            fontName="Helvetica",
+            fontSize=7.5,
+            leading=9,
+            textColor=gris,
             alignment=TA_CENTER
         )
+
+        # FUNCIONES AUXILIARES
 
         def crear_parrafo(texto, estilo=estilo_celda):
             texto = escape(str(texto))
             texto = texto.replace("\n", "<br/>")
             return Paragraph(texto, estilo)
 
+        def crear_campo(etiqueta, valor):
+            etiqueta = escape(str(etiqueta))
+            valor = escape(str(valor))
+            valor = valor.replace("\n", "<br/>")
+            
+            return Paragraph(
+                f"<b>{etiqueta}</b><br/>{valor}",
+                estilo_campo
+            )
+            
+        def crear_campo_movimiento(etiqueta, valor):
+            etiqueta = escape(str(etiqueta))
+            valor = escape(str(valor))
+
+            return Paragraph(
+                f"<b>{etiqueta}:</b> {valor}",
+                estilo_celda
+            )
+
         contenido = []
 
-        # Título del documento
-        contenido.append(
-            Paragraph("MESA DE PARTES DIGITAL", estilo_titulo)
+        # ENCABEZADO SUPERIOR
+
+        estado_actual = (
+            expediente.get("estado") or "No especificado"
         )
 
-        contenido.append(
-            Paragraph(
-                f"FICHA DEL EXPEDIENTE: {codigo}",
-                estilo_seccion
-            )
-        )
-
-        contenido.append(Spacer(1, 0.2 * cm))
-
-        # Datos generales del expediente
-        campos = [
-            ("Código", "codigo"),
-            ("Nombre completo", "nombre_completo"),
-            ("Tipo de identidad", "tipo_documento_identidad"),
-            ("Número de documento", "numero_documento"),
-            ("Documento presentado", "tipo_documento_presentado"),
-            ("Asunto", "asunto"),
-            ("Fecha de recepción", "fecha_recepcion"),
-            ("Cantidad de folios", "folios"),
-            ("Estado actual", "estado"),
-            ("Área responsable", "area_actual"),
-            ("Última actualización", "fecha_actualizacion")
-        ]
-
-        filas = [
+        identificacion = Table(
             [
-                crear_parrafo("Campo", estilo_encabezado),
-                crear_parrafo("Información", estilo_encabezado)
-            ]
-        ]
-
-        for etiqueta, clave in campos:
-            filas.append([
-                crear_parrafo(etiqueta, estilo_encabezado),
-                crear_parrafo(expediente.get(clave, "No especificado"))
-            ])
-
-        tabla_datos = Table(
-            filas,
-            colWidths=[4.2 * cm, 13 * cm],
-            repeatRows=1
+                [crear_parrafo(
+                    f"EXPEDIENTE: {codigo}", estilo_meta
+                )],
+                [crear_parrafo(
+                    f"ESTADO ACTUAL: {estado_actual}", estilo_meta
+                )]
+            ],
+            colWidths=[5.3 * cm]
         )
 
-        tabla_datos.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0),
-             colors.HexColor("#D9EAF7")),
-            ("BACKGROUND", (0, 1), (0, -1),
-             colors.HexColor("#EEF2F6")),
-            ("GRID", (0, 0), (-1, -1), 0.5,
-             colors.HexColor("#B7C9D6")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        identificacion.setStyle(TableStyle([
+            ("BOX", (0, 0), (-1, -1), 0.6, linea),
             ("LEFTPADDING", (0, 0), (-1, -1), 6),
             ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5)
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3)
         ]))
 
-        contenido.append(tabla_datos)
-
-        # Historial de movimientos
-        contenido.append(
-            Paragraph("HISTORIAL DE MOVIMIENTOS", estilo_seccion)
+        encabezado = Table(
+            [[
+                [
+                    crear_parrafo(
+                        "MESA DE PARTES DIGITAL",
+                        estilo_marca
+                    ),
+                    crear_parrafo(
+                        "SISTEMA DE GESTIÓN DE EXPEDIENTES",
+                        estilo_submarca
+                    )
+                ],
+                identificacion
+            ]],
+            colWidths=[12.3 * cm, 5.3 * cm]
         )
+
+        encabezado.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.8, azul)
+        ]))
+
+        contenido.append(encabezado)
+
+        contenido.append(
+            Paragraph("FICHA DEL EXPEDIENTE", estilo_titulo)
+        )
+
+        # COLUMNA IZQUIERDA: DATOS DEL EXPEDIENTE
+
+        items_izquierda = []
+
+        secciones = [
+            (
+                "DATOS DEL SOLICITANTE",
+                [
+                    ("Nombre completo", "nombre_completo"),
+                    ("Tipo de identidad", "tipo_documento_identidad"),
+                    ("Número de documento", "numero_documento")
+                ]
+            ),
+            (
+                "DATOS DEL EXPEDIENTE",
+                [
+                    ("Código", "codigo"),
+                    ("Documento presentado", "tipo_documento_presentado"),
+                    ("Asunto", "asunto"),
+                    ("Fecha de recepción", "fecha_recepcion"),
+                    ("Cantidad de folios", "folios")
+                ]
+            ),
+            (
+                "INFORMACIÓN ACTUAL",
+                [
+                    ("Estado actual", "estado"),
+                    ("Área responsable", "area_actual"),
+                    ("Última actualización", "fecha_actualizacion")
+                ]
+            )
+        ]
+
+        for titulo_seccion, campos in secciones:
+
+            items_izquierda.append(
+                crear_parrafo(titulo_seccion, estilo_seccion)
+            )
+
+            for etiqueta, clave in campos:
+
+                valor = expediente.get(clave)
+
+                if valor is None or str(valor).strip() == "":
+                    valor = "No especificado"
+
+                items_izquierda.append(
+                    crear_campo(etiqueta, valor)
+                )
+
+       
+        # COLUMNA DERECHA: HISTORIAL DE MOVIMIENTOS
+
+        items_derecha = []
 
         movimientos = obtener_movimientos(expediente)
 
         if movimientos:
-            filas_historial = [[
-                crear_parrafo("Fecha y hora", estilo_encabezado),
-                crear_parrafo("Tipo", estilo_encabezado),
-                crear_parrafo("Movimiento", estilo_encabezado),
-                crear_parrafo("Comentario", estilo_encabezado)
-            ]]
 
             for movimiento in movimientos:
-                filas_historial.append([
-                    crear_parrafo(movimiento["fecha_hora"]),
-                    crear_parrafo(movimiento["tipo"]),
-                    crear_parrafo(movimiento["detalle"]),
-                    crear_parrafo(movimiento["comentario"])
-                ])
 
-            tabla_historial = Table(
-                filas_historial,
-                colWidths=[
-                    3.2 * cm,
-                    3 * cm,
-                    4.5 * cm,
-                    7.1 * cm
-                ],
-                repeatRows=1
-            )
+                fecha_hora = str(
+                    movimiento.get(
+                        "fecha_hora",
+                        "No especificada"
+                    )
+                ).replace("T", " ")
 
-            tabla_historial.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, 0),
-                 colors.HexColor("#D9EAF7")),
-                ("GRID", (0, 0), (-1, -1), 0.5,
-                 colors.HexColor("#B7C9D6")),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1),
-                 [colors.white, colors.HexColor("#F5F8FB")]),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                ("TOPPADDING", (0, 0), (-1, -1), 5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 5)
-            ]))
+                # Separar fecha y hora
 
-            contenido.append(tabla_historial)
+                partes = fecha_hora.rsplit(" ", 1)
+
+                if len(partes) == 2:
+                    fecha, hora = partes
+                else:
+                    fecha = fecha_hora
+                    hora = "Hora no especificada"
+
+                try:
+                    fecha = datetime.strptime(
+                        fecha, "%Y-%m-%d"
+                    ).strftime("%d/%m/%Y")
+                except ValueError:
+                    pass
+
+                detalle = movimiento.get(
+                    "detalle",
+                    "No especificado"
+                )
+
+                # Compatible con registros antiguos y nuevos
+
+                comentario = (
+                    movimiento.get("comentario")
+                    or movimiento.get("observacion")
+                    or movimiento.get("observación")
+                    or "Sin observaciones"
+                )
+
+                # FECHA DEL MOVIMIENTO
+
+                fecha_tabla = Table(
+                    [[crear_parrafo(fecha, estilo_fecha)]],
+                    colWidths=[2.7 * cm]
+                )
+
+                fecha_tabla.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1),
+                     colors.HexColor("#EEF4FA")),
+                    ("BOX", (0, 0), (-1, -1), 0.4, azul_claro),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4)
+                ]))
+
+                # DETALLE DEL MOVIMIENTO
+
+                detalle_texto = escape(str(detalle))
+                detalle_texto = detalle_texto.replace(
+                    " | ", "<br/>"
+                )
+
+                caja_detalle = Table(
+                    [[Paragraph(
+                        f"<b>Movimiento:</b> {detalle_texto}",
+                        estilo_celda
+                    )]],
+                    colWidths=[7.85 * cm]
+                )
+
+                caja_detalle.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), fondo_azul),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6)
+                ]))
+
+                # RECUADRO INDIVIDUAL DEL SEGUIMIENTO
+
+                tarjeta = Table(
+                    [
+                        [fecha_tabla],
+                        [crear_parrafo(
+                            "SEGUIMIENTO",
+                            estilo_seguimiento
+                        )],
+                        [crear_parrafo(
+                            hora,
+                            estilo_celda
+                        )],
+                        [caja_detalle],
+                        [crear_campo_movimiento(
+                            "Observación",
+                            comentario
+                        )]
+                    ],
+                    colWidths=[8.4 * cm]
+                )
+
+                tarjeta.setStyle(TableStyle([
+                    ("BOX", (0, 0), (-1, -1), 0.6, azul_claro),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ("TOPPADDING", (0, 1), (0, 1), 7)
+                ]))
+
+                items_derecha.append(tarjeta)
+
+                items_derecha.append(
+                    Spacer(1, 0.3 * cm)
+                )
 
         else:
-            contenido.append(
+
+            items_derecha.append(
                 crear_parrafo(
-                    "Este expediente todavía no tiene movimientos registrados."
+                    "Este expediente todavía no tiene "
+                    "movimientos registrados.",
+                    estilo_celda
                 )
             )
 
-        # Fecha de generación
+
+        # DISTRIBUCIÓN EN DOS COLUMNAS
+
+        filas = [
+            [
+                crear_parrafo(
+                    "INFORMACION GENERAL",
+                    estilo_encabezado
+                ),
+                crear_parrafo(
+                    "HISTORIAL DE MOVIMIENTOS",
+                    estilo_encabezado
+                )
+            ],
+            [
+                items_izquierda,
+                items_derecha
+            ]
+        ]
+
+        tabla_contenido = Table(
+            filas,
+            colWidths=[8.35 * cm, 9.25 * cm],
+            repeatRows=1,
+            splitByRow=1,
+            splitInRow=1
+        )
+
+        tabla_contenido.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+
+            ("LINEBELOW", (0, 0), (-1, 0), 0.7, linea),
+
+            ("LINEBEFORE", (1, 0), (1, -1), 0.6, linea)
+        ]))
+
+        contenido.append(tabla_contenido)
+
+        # FECHA DE GENERACIÓN
+
         fecha_generacion = datetime.now().strftime(
             "%d/%m/%Y %H:%M:%S"
         )
-
-        contenido.append(Spacer(1, 0.5 * cm))
-        contenido.append(
-            Paragraph(
-                f"Documento generado el: {fecha_generacion}",
-                estilo_pie
+        
+        def dibujar_pie(canvas, documento):
+            canvas.saveState()
+            canvas.setFont("Helvetica", 7.5)
+            canvas.setFillColor(gris)
+            
+            canvas.drawCentredString(
+                A4[0] / 2,
+                1.0 * cm,
+                f"Documento generado el: {fecha_generacion}"
             )
-        )
+            canvas.restoreState()
 
-        # Crear documento PDF
+    
+        # CREAR DOCUMENTO PDF
+
         documento = SimpleDocTemplate(
             ruta_pdf,
             pagesize=A4,
@@ -855,13 +1126,18 @@ def generar_pdf_expediente():
             author="Mesa de Partes Digital"
         )
 
-        documento.build(contenido)
+        documento.build(
+            contenido,
+            onFirstPage=dibujar_pie,
+            onLaterPages=dibujar_pie
+        )
 
         print("\nPDF generado correctamente.")
         print(f"Ubicación: {ruta_pdf}")
 
     except Exception as error:
         print(f"Error al generar el PDF: {error}")
+
 # ==========================================
 # 7. REGISTRAR EXPEDIENTE
 # ==========================================
