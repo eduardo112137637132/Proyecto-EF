@@ -137,6 +137,9 @@ def validar_asunto(texto):
     return True, ""
 
 def validar_comentario(texto):
+    if not isinstance(texto, str):
+        return False, "El comentario debe ser texto."
+
     texto = texto.strip()
 
     if not texto:
@@ -451,6 +454,94 @@ def validar_historial_derivaciones(historial):
 
     return True
 
+def validar_coherencia_historial(expediente):
+
+    historial_estados = expediente.get("historial_estados", [])
+    historial_derivaciones = expediente.get(
+        "historial_derivaciones", []
+    )
+
+    estado_actual = expediente.get("estado")
+    area_actual = expediente.get("area_actual")
+
+    fechas_estados = [
+        datetime.strptime(m["fecha_hora"], "%Y-%m-%d %H:%M:%S")
+        for m in historial_estados
+    ]
+
+    if fechas_estados != sorted(fechas_estados):
+        return False
+    if not historial_estados:
+        if estado_actual != "Registrado":
+            return False
+
+    if historial_estados:
+
+        if historial_estados[0]["estado_anterior"] != "Registrado":
+            return False
+
+        for anterior, siguiente in zip(
+            historial_estados, historial_estados[1:]
+        ):
+            if anterior["estado_nuevo"] != siguiente["estado_anterior"]:
+                return False
+
+        if historial_estados[-1]["estado_nuevo"] != estado_actual:
+            return False
+
+    fechas_derivaciones = [
+        datetime.strptime(m["fecha_hora"], "%Y-%m-%d %H:%M:%S")
+        for m in historial_derivaciones
+    ]
+
+    if fechas_derivaciones != sorted(fechas_derivaciones):
+        return False
+    if not historial_derivaciones:
+        if area_actual != "Mesa de Partes":
+            return False
+    if historial_derivaciones:
+
+        if historial_derivaciones[0]["area_origen"] != "Mesa de Partes":
+            return False
+
+        for anterior, siguiente in zip(
+            historial_derivaciones, historial_derivaciones[1:]
+        ):
+            if anterior["area_destino"] != siguiente["area_origen"]:
+                return False
+
+        if historial_derivaciones[-1]["area_destino"] != area_actual:
+            return False
+
+    # Cada cambio al estado Derivado debe tener una derivación correspondiente.
+    derivaciones_pendientes = list(historial_derivaciones)
+
+    for movimiento in historial_estados:
+
+        if movimiento["estado_nuevo"] == "Derivado":
+
+            indice = next(
+                (
+                    i for i, derivacion in enumerate(derivaciones_pendientes)
+                    if (
+                        derivacion["fecha_hora"] == movimiento["fecha_hora"]
+                        and derivacion["comentario"] == movimiento["comentario"]
+                    )
+                ),
+                None
+            )
+
+            if indice is None:
+                return False
+
+            derivaciones_pendientes.pop(indice)
+
+    # No deben existir derivaciones sin un cambio de estado correspondiente.
+    if derivaciones_pendientes:
+        return False
+
+    return True
+
 def cargar_expedientes():
     global expedientes
 
@@ -597,6 +688,12 @@ def cargar_expedientes():
                     or tipo_presentado not in TIPOS_DOCUMENTO
                     or not validar_historial_estados(historial_estados)
                     or not validar_historial_derivaciones(historial_derivaciones)
+                    or not validar_coherencia_historial({
+                        "estado": estado,
+                        "area_actual": area_actual,
+                        "historial_estados": historial_estados,
+                        "historial_derivaciones": historial_derivaciones
+                    })
                 ):
                     rechazados += 1
                     continue
@@ -729,7 +826,11 @@ def obtener_movimientos(expediente):
             indice = next(
                 (
                     i for i, d in enumerate(derivaciones_pendientes)
-                    if d["fecha_hora"] == movimiento["fecha_hora"]
+                    
+                   if (
+                       d["fecha_hora"] == movimiento["fecha_hora"] 
+                       and d["comentario"] == movimiento["comentario"]
+                    )
                 ),
                 None
             )
@@ -783,7 +884,7 @@ def mostrar_historial_movimientos(expediente):
         print(f"Tipo: {movimiento['tipo']}")
         print(f"Fecha: {movimiento['fecha_hora']}")
         print(f"Detalle: {movimiento['detalle']}")
-        print(f"Comentario: {movimiento['comentario']}")
+        print(f"Observación: {movimiento['comentario']}")
 
         print("-" * 45)
         
@@ -1314,9 +1415,9 @@ def generar_pdf_expediente():
         # Abrir automáticamente el PDF generado en Windows.
         try:
             os.startfile(os.path.abspath(ruta_pdf))
-        except OSError as error:
+        except (OSError, AttributeError) as error:
             print(f"No se pudo abrir el PDF automáticamente: {error}")
-    
+            
     except Exception as error:
         print(f"Error al generar el PDF: {error}")
 
