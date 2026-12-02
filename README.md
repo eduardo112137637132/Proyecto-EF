@@ -36,7 +36,13 @@ Desarrollar una aplicación que permita organizar la información de los expedie
 1. Instalar Python.
 2. Descargar o clonar este repositorio.
 3. Abrir una terminal en la carpeta del proyecto.
-4. Ejecutar el siguiente comando:
+4. Instalar las dependencias necesarias ejecutando:
+
+```bash
+pip install -r requirements.txt
+```
+
+5. Ejecutar el siguiente comando:
 
 ```bash
 python main.py
@@ -44,7 +50,7 @@ python main.py
 
 ## Estado del proyecto
 
-El sistema se encuentra en desarrollo. Se realizan pruebas de las funciones principales y mejoras progresivas para comprobar su funcionamiento.
+Se realizaron pruebas de las funciones principales y mejoras progresivas para comprobar su funcionamiento.
 
 ## Autor
 
