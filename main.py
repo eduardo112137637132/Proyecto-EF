@@ -1682,10 +1682,6 @@ def actualizar_expediente():
         expedientes[i] = original
         print("Los cambios se revirtieron porque falló el guardado.")
 
-
-
-
-
 # ==========================================
 # 13. CAMBIAR ESTADO
 # ==========================================
@@ -1871,7 +1867,7 @@ def mostrar_estadisticas():
 def mostrar_menu():
     print("""
 =======================================================
-                MESA DE PARTES DIGITAL
+                MENÚ PRINCIPAL
 =======================================================
  1. Registrar expediente
  2. Buscar por código
