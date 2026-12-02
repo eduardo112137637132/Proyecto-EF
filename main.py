@@ -46,7 +46,11 @@ AREAS = [
     "Recursos Humanos",
     "Asesoría Jurídica",
     "Gerencia General",
-    "Desarrollo Económico"
+    "Desarrollo Económico",
+    "Tesorería",
+    "Contabilidad",
+    "Logística",
+    "Infraestructura y Obras Públicas"
 ]
 
 TIPOS_IDENTIDAD = [
@@ -64,6 +68,10 @@ TIPOS_DOCUMENTO = [
     "Memorando",
     "Otro"
 ]
+
+MAX_LONGITUD_NOMBRE = 100
+MAX_LONGITUD_ASUNTO = 200
+MAX_LONGITUD_COMENTARIO = 500
 
 CAMPOS = [
     "codigo",
@@ -91,6 +99,12 @@ def validar_nombre(texto):
     if not texto:
         return False, "El nombre es obligatorio."
 
+    if len(texto) > MAX_LONGITUD_NOMBRE:
+        return False, (
+            f"El nombre no puede superar "
+            f"{MAX_LONGITUD_NOMBRE} caracteres."
+        )
+
     if not any(c.isalpha() for c in texto):
         return False, "El nombre debe contener letras."
 
@@ -102,7 +116,6 @@ def validar_nombre(texto):
 
     return True, ""
 
-
 def validar_asunto(texto):
     texto = texto.strip()
 
@@ -112,11 +125,30 @@ def validar_asunto(texto):
     if len(texto) < 3:
         return False, "El asunto debe tener al menos 3 caracteres."
 
+    if len(texto) > MAX_LONGITUD_ASUNTO:
+        return False, (
+            f"El asunto no puede superar "
+            f"{MAX_LONGITUD_ASUNTO} caracteres."
+        )
+
     if not any(c.isalnum() for c in texto):
         return False, "El asunto debe contener letras o números."
 
     return True, ""
 
+def validar_comentario(texto):
+    texto = texto.strip()
+
+    if not texto:
+        return False, "El comentario es obligatorio."
+
+    if len(texto) > MAX_LONGITUD_COMENTARIO:
+        return False, (
+            f"El comentario no puede superar "
+            f"{MAX_LONGITUD_COMENTARIO} caracteres."
+        )
+
+    return True, ""
 
 def validar_numero_documento(numero, tipo):
     numero = numero.strip()
@@ -232,11 +264,23 @@ def seleccionar_opcion(titulo, opciones):
 def solicitar_comentario(mensaje):
     while True:
         comentario = input(mensaje).strip()
+        valido, error = validar_comentario(comentario)
 
-        if comentario:
+        if valido:
             return comentario
 
-        print("El comentario es obligatorio.")
+        print(error)
+def solicitar_confirmacion(mensaje):
+    while True:
+        respuesta = input(mensaje).strip().upper()
+
+        if respuesta == "S":
+            return True
+
+        if respuesta == "N":
+            return False
+
+        print("Respuesta inválida. Ingresa S para Sí o N para No.")
         
 def solicitar_identidad():
     tipo = seleccionar_opcion(
@@ -334,6 +378,79 @@ def buscar_por_numero_documento(numero):
 # ==========================================
 # 4. CARGAR EXPEDIENTES JSON
 # ==========================================
+
+def validar_fecha_hora_historial(valor):
+    if not isinstance(valor, str):
+        return False
+
+    try:
+        fecha = datetime.strptime(
+            valor, "%Y-%m-%d %H:%M:%S"
+        )
+
+        return fecha.strftime("%Y-%m-%d %H:%M:%S") == valor
+
+    except ValueError:
+        return False
+
+
+def validar_historial_estados(historial):
+    if not isinstance(historial, list):
+        return False
+
+    for movimiento in historial:
+
+        if not isinstance(movimiento, dict):
+            return False
+
+        estado_anterior = movimiento.get("estado_anterior")
+        estado_nuevo = movimiento.get("estado_nuevo")
+        fecha_hora = movimiento.get("fecha_hora")
+        comentario = movimiento.get("comentario")
+
+        if (
+            not isinstance(estado_anterior, str)
+            or estado_anterior not in ESTADOS
+            or not isinstance(estado_nuevo, str)
+            or estado_nuevo not in ESTADOS
+            or estado_nuevo not in TRANSICIONES_ESTADO.get(
+                estado_anterior, []
+            )
+            or not validar_fecha_hora_historial(fecha_hora)
+            or not validar_comentario(comentario)[0]
+        ):
+            return False
+
+    return True
+
+
+def validar_historial_derivaciones(historial):
+    if not isinstance(historial, list):
+        return False
+
+    for movimiento in historial:
+
+        if not isinstance(movimiento, dict):
+            return False
+
+        area_origen = movimiento.get("area_origen")
+        area_destino = movimiento.get("area_destino")
+        fecha_hora = movimiento.get("fecha_hora")
+        comentario = movimiento.get("comentario")
+
+        if (
+            not isinstance(area_origen, str)
+            or area_origen not in AREAS
+            or not isinstance(area_destino, str)
+            or area_destino not in AREAS
+            or area_origen == area_destino
+            or not validar_fecha_hora_historial(fecha_hora)
+            or not validar_comentario(comentario)[0]
+        ):
+            return False
+
+    return True
+
 def cargar_expedientes():
     global expedientes
 
@@ -359,6 +476,54 @@ def cargar_expedientes():
             if not isinstance(dato, dict):
                 rechazados += 1
                 continue
+            # Validar los campos obligatorios de tipo texto.
+            campos_texto = [
+                "codigo",
+                "nombre_completo",
+                "tipo_documento_identidad",
+                "numero_documento",
+                "tipo_documento_presentado",
+                "asunto",
+                "fecha_recepcion"
+            ]
+            
+            if any(
+                campo not in dato or not isinstance(dato[campo],str)
+                for campo in campos_texto
+            ):
+                rechazados += 1
+                continue
+            # Validar campos opcionales de tipo texto.
+            campos_opcionales = [
+                "estado",
+                "fecha_actualizacion",
+                "area_actual"
+            ]
+            
+            if any(
+                campo in dato and not isinstance(dato[campo],str)
+                for campo in campos_opcionales
+            ):
+                rechazados += 1
+                continue
+            # Los folios deben ser enteros.
+            if "folios" in dato and type(dato["folios"]) is not int:
+                rechazados += 1
+                continue
+            # Los historiales deben ser listas.
+            if (
+                "historial_estados" in dato
+                and not isinstance(dato["historial_estados"], list)
+            ):
+                rechazados += 1
+                continue
+
+            if (
+                "historial_derivaciones" in dato
+                and not isinstance(dato["historial_derivaciones"], list)
+            ):
+                rechazados += 1
+                continue
 
             try:
                 codigo = str(dato.get("codigo", "")).strip().upper()
@@ -379,7 +544,7 @@ def cargar_expedientes():
                     dato.get("fecha_actualizacion", fecha)
                 ).strip()
                 area_actual = str(
-                    dato.get("area_actual", "No especificada")
+                    dato.get("area_actual", "")
                 ).strip()
                 historial_estados = dato.get(
                     "historial_estados", []
@@ -387,14 +552,25 @@ def cargar_expedientes():
                 historial_derivaciones = dato.get(
                     "historial_derivaciones", []
                 )
+                # Recuperar el área de expedientes antiguos.
+                if "area_actual" not in dato:
+                    
+                    if isinstance(historial_derivaciones, list) and historial_derivaciones:
+                        ultima_derivacion = historial_derivaciones[-1]
+                        if isinstance(ultima_derivacion, dict):
+                            area_actual = str(
+                                ultima_derivacion.get("area_destino", "")
+                                ).strip()
+                        else:
+                            area_actual = ""
+                    else:
+                        area_actual = "Mesa de Partes"
 
                 valido_nombre, _ = validar_nombre(nombre)
                 valido_asunto, _ = validar_asunto(asunto)
-                valido_fecha, _ = validar_fecha(
-                    fecha, permitir_futura=True
-                )
+                valido_fecha, _ = validar_fecha(fecha)
                 valido_actualizacion, _ = validar_fecha(
-                    fecha_actualizacion, permitir_futura=True
+                    fecha_actualizacion
                 )
                 valido_documento, _ = validar_numero_documento(
                     numero_documento, tipo_identidad
@@ -416,10 +592,11 @@ def cargar_expedientes():
                     or not valido_actualizacion
                     or not valido_documento
                     or not valido_folios
+                    or area_actual not in AREAS
                     or tipo_identidad not in TIPOS_IDENTIDAD
                     or tipo_presentado not in TIPOS_DOCUMENTO
-                    or not isinstance(historial_estados, list)
-                    or not isinstance(historial_derivaciones, list)
+                    or not validar_historial_estados(historial_estados)
+                    or not validar_historial_derivaciones(historial_derivaciones)
                 ):
                     rechazados += 1
                     continue
@@ -1134,7 +1311,12 @@ def generar_pdf_expediente():
 
         print("\nPDF generado correctamente.")
         print(f"Ubicación: {ruta_pdf}")
-
+        # Abrir automáticamente el PDF generado en Windows.
+        try:
+            os.startfile(os.path.abspath(ruta_pdf))
+        except OSError as error:
+            print(f"No se pudo abrir el PDF automáticamente: {error}")
+    
     except Exception as error:
         print(f"Error al generar el PDF: {error}")
 
@@ -1326,6 +1508,10 @@ def actualizar_expediente():
 
     original = expedientes[i]
     mostrar_expediente(i)
+    # Bloquear modificaciones de expedientes archivados.
+    if original["estado"] == "Archivado":
+        print("\nNo se puede modificar un expediente archivado.")
+        return
 
     print("\nDeja vacío un campo para conservar el valor actual.")
 
@@ -1341,22 +1527,18 @@ def actualizar_expediente():
             return
 
         nuevo["nombre_completo"] = nombre
-
-    cambiar_identidad = input(
+        
+    if solicitar_confirmacion(
         "¿Cambiar tipo o número de identidad? (S/N): "
-    ).strip().upper()
-
-    if cambiar_identidad == "S":
+    ):
         tipo, numero = solicitar_identidad()
 
         nuevo["tipo_documento_identidad"] = tipo
         nuevo["numero_documento"] = numero
 
-    cambiar_tipo = input(
+    if solicitar_confirmacion(
         "¿Cambiar tipo de documento presentado? (S/N): "
-    ).strip().upper()
-
-    if cambiar_tipo == "S":
+    ):
         nuevo["tipo_documento_presentado"] = seleccionar_opcion(
             "Tipo de documento presentado:",
             TIPOS_DOCUMENTO
@@ -1457,12 +1639,10 @@ def cambiar_estado():
     comentario = solicitar_comentario(
         "Comentario sobre el cambio de estado: "
     )
-
-    confirmar = input(
-        "\n¿Desea confirmar el cambio? (S/N): "
-    ).strip().upper()
-
-    if confirmar != "S":
+    
+    if not solicitar_confirmacion(
+        "\n¿Desea confirmar el cambio? (S/N): " 
+    ):
         print("Cambio de estado cancelado.")
         return
 
@@ -1566,7 +1746,11 @@ def mostrar_estadisticas():
 
     pendientes = sum(
         1 for expediente in expedientes
-        if expediente["estado"] != "Atendido"
+        if expediente["estado"] in [
+            "Registrado",
+            "En revisión",
+            "Derivado"
+        ]
     )
 
     print(f"\nPendientes de atención: {pendientes}")
