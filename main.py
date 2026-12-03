@@ -1929,7 +1929,7 @@ def main():
             opciones[opcion]()
 
         else:
-            print("Opción inválida. Selecciona del 1 al 12.")
+            print("Opción inválida. Selecciona del 1 al 13.")
 
 
 if __name__ == "__main__":
